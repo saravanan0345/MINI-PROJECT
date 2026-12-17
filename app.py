@@ -180,12 +180,43 @@ def build_thank_you_letter(row: pd.Series, ai_body: str) -> str:
     )
 
 
+def _clean_api_key(raw: object) -> str:
+    val = str(raw or "").strip().strip('"').strip("'").strip()
+    if val.lower().startswith("bearer "):
+        val = val[7:].strip()
+    return val
+
+
 def get_groq_key() -> str:
     try:
-        secret = st.secrets.get("GROQ_API_KEY", "")
+        for candidate in ("GROQ_API_KEY", "groq_api_key"):
+            if candidate in st.secrets:
+                val = _clean_api_key(st.secrets[candidate])
+                if val:
+                    return val
+        for section in st.secrets.values():
+            if hasattr(section, "get"):
+                val = _clean_api_key(section.get("GROQ_API_KEY", "") or section.get("groq_api_key", ""))
+                if val:
+                    return val
     except Exception:
-        secret = ""
-    return str(secret or os.getenv("GROQ_API_KEY", "")).strip()
+        pass
+
+    env_key = _clean_api_key(os.getenv("GROQ_API_KEY", ""))
+    if env_key:
+        return env_key
+
+    local_secrets = Path(__file__).parent / ".streamlit" / "secrets.toml"
+    if local_secrets.is_file():
+        try:
+            import tomllib
+            data = tomllib.loads(local_secrets.read_text(encoding="utf-8"))
+            val = _clean_api_key(data.get("GROQ_API_KEY", "") or data.get("groq_api_key", ""))
+            if val:
+                return val
+        except Exception:
+            pass
+    return ""
 
 
 def call_groq_chat(system_prompt: str, user_prompt: str, api_key: str) -> str:
@@ -804,6 +835,7 @@ def page_thank_you(df: pd.DataFrame) -> None:
 
     if generate_clicked:
         letters = {}
+        shown_errors = set()
         progress = st.progress(0, text="Generating personalised thank-you letters...")
         total = len(selected_labels)
         for idx, label in enumerate(selected_labels, start=1):
@@ -832,7 +864,10 @@ def page_thank_you(df: pd.DataFrame) -> None:
                 else:
                     body = raw_body
             except Exception as exc:
-                st.error(groq_error_message(exc))
+                err_msg = groq_error_message(exc)
+                if err_msg not in shown_errors:
+                    st.error(err_msg)
+                    shown_errors.add(err_msg)
                 safety_passed = False
                 body = FALLBACK_BODY
 

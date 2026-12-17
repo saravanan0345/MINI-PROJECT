@@ -106,6 +106,11 @@ class TestDonationApp(unittest.TestCase):
         self.assertNotIn("2025", improved_output)
         self.assertIn("₹500.00", improved_output)
 
+    def test_clean_api_key_normalization(self):
+        self.assertEqual(app._clean_api_key('  "gsk_test_key"  '), "gsk_test_key")
+        self.assertEqual(app._clean_api_key("'Bearer gsk_test_key'"), "gsk_test_key")
+        self.assertEqual(app._clean_api_key("Bearer gsk_test_key "), "gsk_test_key")
+
 
 if __name__ == "__main__":
     unittest.main()
