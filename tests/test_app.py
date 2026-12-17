@@ -110,6 +110,7 @@ class TestDonationApp(unittest.TestCase):
         self.assertEqual(app._clean_api_key('  "gsk_test_key"  '), "gsk_test_key")
         self.assertEqual(app._clean_api_key("'Bearer gsk_test_key'"), "gsk_test_key")
         self.assertEqual(app._clean_api_key("Bearer gsk_test_key "), "gsk_test_key")
+        self.assertEqual(app._clean_api_key('GROQ_API_KEY="gsk_test_key"'), "gsk_test_key")
 
 
 if __name__ == "__main__":

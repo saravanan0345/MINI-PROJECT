@@ -182,6 +182,8 @@ def build_thank_you_letter(row: pd.Series, ai_body: str) -> str:
 
 def _clean_api_key(raw: object) -> str:
     val = str(raw or "").strip().strip('"').strip("'").strip()
+    if val.upper().startswith("GROQ_API_KEY="):
+        val = val.split("=", 1)[1].strip().strip('"').strip("'").strip()
     if val.lower().startswith("bearer "):
         val = val[7:].strip()
     return val
@@ -245,7 +247,11 @@ def groq_error_message(exc: Exception) -> str:
     if "rate" in name or "429" in message:
         return "Groq rate limit reached. Please wait and try again."
     if "auth" in name:
-        return "Groq authentication failed. Check your API key; it has not been displayed or logged."
+        return (
+            "Groq authentication failed (401). Your configured GROQ_API_KEY was rejected by Groq — "
+            "create a fresh active key in Groq Console, set GROQ_API_KEY = \"gsk_...\" in Streamlit Cloud "
+            "Settings → Secrets, save, and reboot the app. The key has not been displayed or logged."
+        )
     if "api" in name:
         return "Groq API request failed. Verify your connection and try again."
     return f"Groq request could not be completed: {exc.__class__.__name__}."
@@ -1063,9 +1069,16 @@ def main() -> None:
         st.markdown("## NGO Insight")
         st.caption("AI-41 · Placement Training Project")
 
-        api_ready = bool(get_groq_key())
-        dot_cls = "dot-ok" if api_ready else "dot-warn"
-        api_text = "Groq API configured" if api_ready else "Groq API key missing"
+        groq_key = get_groq_key()
+        if not groq_key:
+            dot_cls = "dot-warn"
+            api_text = "Groq API key missing"
+        elif groq_key.startswith("gsk_"):
+            dot_cls = "dot-ok"
+            api_text = "Groq API configured"
+        else:
+            dot_cls = "dot-warn"
+            api_text = "Groq key format invalid (expected gsk_...)"
         st.markdown(
             f'<div class="sidebar-card">'
             f'<div><span class="status-dot {dot_cls}"></span><strong>{api_text}</strong></div>'
